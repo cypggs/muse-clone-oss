@@ -1,0 +1,127 @@
+{
+  "source": "Extracted from live muse.ai DOM & computed styles on 2026-12-12",
+  "typography": {
+    "fontSans": "Inter, -apple-system, BlinkMacSystemFont, \"Segoe UI\", system-ui, sans-serif",
+    "fontMono": "\"JetBrains Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+    "baseFontSize": "15px",
+    "messageFontSize": "15px",
+    "messageLineHeight": "23px"
+  },
+  "layout": {
+    "railWidth": "52px",
+    "sideChatsDrawerWidth": "256px",
+    "rightPanelWidth": "316px",
+    "chatStreamMaxWidth": "720px",
+    "composerMaxWidth": "720px",
+    "userBubbleRadius": "22px",
+    "assistantBubbleRadius": "20px",
+    "modalRadius": "24px",
+    "cardRadius": "16px"
+  },
+  "light": {
+    "--bg-primary": "#fcfcfc",
+    "--bg-secondary": "#f3f4f5",
+    "--fill-primary": "#ffffff",
+    "--fill-secondary": "#f3f4f5",
+    "--fill-secondary-elevated": "#0000000d",
+    "--fill-secondary-elevated-hover": "#00000013",
+    "--fill-secondary-elevated-sidebar": "#f2f2f2",
+    "--hatch-agent-bubble-bg": "#e9eaeb",
+    "--fill-divider": "#0000001a",
+    "--text-primary": "#111112",
+    "--text-secondary": "#686a6e",
+    "--text-tertiary": "#8f9296",
+    "--text-on-inverted": "#ffffff",
+    "--fill-inverted": "#111112",
+    "--fill-code-block": "#f3f4f5",
+    "--hatch-accent": "#0064d4",
+    "--hatch-accent-hover": "#004eab",
+    "--text-success": "#16a34a",
+    "--text-warning": "#d97706",
+    "--text-destructive": "#dc2626",
+    "--card-soul-bg": "#dc1e3c",
+    "--card-memory-bg": "#1b1ea6"
+  },
+  "dark": {
+    "--bg-primary": "#181819",
+    "--bg-secondary": "#1f1f20",
+    "--fill-primary": "#242527",
+    "--fill-secondary": "#28292b",
+    "--fill-secondary-elevated": "#ffffff14",
+    "--fill-secondary-elevated-hover": "#ffffff1f",
+    "--fill-secondary-elevated-sidebar": "#343435",
+    "--hatch-agent-bubble-bg": "#232426",
+    "--fill-divider": "#ffffff1a",
+    "--text-primary": "#ffffff",
+    "--text-secondary": "#a1a4a8",
+    "--text-tertiary": "#717477",
+    "--text-on-inverted": "#111112",
+    "--fill-inverted": "#ffffff",
+    "--fill-code-block": "#141416",
+    "--hatch-accent": "#4b93ff",
+    "--hatch-accent-hover": "#82b4ff",
+    "--text-success": "#22c55e",
+    "--text-warning": "#f59e0b",
+    "--text-destructive": "#ef4444",
+    "--card-soul-bg": "#c81936",
+    "--card-memory-bg": "#2125b8"
+  },
+  "userBubbleAccents": {
+    "terracotta": {
+      "label": "Warm Clay",
+      "swatch": "#ddbcb1",
+      "lightBg": "#ddbcb1",
+      "lightText": "#111112",
+      "darkBg": "#63463d",
+      "darkText": "#ffffff"
+    },
+    "sky": {
+      "label": "Sky Blue",
+      "swatch": "#cbe5ff",
+      "lightBg": "#cbe5ff",
+      "lightText": "#111112",
+      "darkBg": "#1e426b",
+      "darkText": "#ffffff"
+    },
+    "sage": {
+      "label": "Sage",
+      "swatch": "#c9e4d4",
+      "lightBg": "#c9e4d4",
+      "lightText": "#111112",
+      "darkBg": "#244737",
+      "darkText": "#ffffff"
+    },
+    "lavender": {
+      "label": "Lavender",
+      "swatch": "#ddd4f4",
+      "lightBg": "#ddd4f4",
+      "lightText": "#111112",
+      "darkBg": "#3d335c",
+      "darkText": "#ffffff"
+    },
+    "rose": {
+      "label": "Blush Rose",
+      "swatch": "#f3cdd8",
+      "lightBg": "#f3cdd8",
+      "lightText": "#111112",
+      "darkBg": "#592d3d",
+      "darkText": "#ffffff"
+    },
+    "sand": {
+      "label": "Warm Sand",
+      "swatch": "#eae0cc",
+      "lightBg": "#eae0cc",
+      "lightText": "#111112",
+      "darkBg": "#4d4534",
+      "darkText": "#ffffff"
+    },
+    "monochrome": {
+      "label": "Monochrome",
+      "swatch": "#111112",
+      "lightBg": "#e2e4e7",
+      "lightText": "#111112",
+      "darkBg": "#383b3d",
+      "darkText": "#ffffff"
+    }
+  }
+}

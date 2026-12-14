@@ -1,0 +1,29 @@
+# Secrets & local env — NEVER commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.admin-password.local
+
+# Runtime data & databases
+data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# Dependencies & build artifacts
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

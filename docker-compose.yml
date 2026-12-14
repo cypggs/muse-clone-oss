@@ -1,0 +1,160 @@
+services:
+  sandbox:
+    build:
+      context: ./sandbox
+      dockerfile: Dockerfile
+    container_name: muse-sandbox
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 1g
+    cpus: 1.5
+    # ZERO exposed ports, ZERO published ports, ZERO secret environment variables!
+    environment:
+      HOME: /home/hatch
+      USER: hatch
+      HATCH_EXECD_SOCK: /run/hatch/execd/execd.sock
+      HATCH_RESUME_DIR: /run/hatch/resume
+      HATCH_HOME_DIR: /home/hatch
+      HATCH_VOLATILE_DIR: /tmp/sessions
+      PATH: /opt/hatch/bin:/usr/local/bin:/usr/bin:/bin
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+      - /var/tmp:rw,nosuid,nodev,size=128m,mode=1777
+    volumes:
+      # Persistent home volume (btrfs-equivalent persistent tier)
+      - ${MUSE_DATA_DIR:-./data}/home:/home/hatch:rw
+      # Persistent island inside /run for readiness & handoff proof artifacts (E139/E205)
+      - ${MUSE_DATA_DIR:-./data}/resume:/run/hatch/resume:rw
+      # Shared UDS socket directory (0660 capability wall)
+      - ${MUSE_DATA_DIR:-./data}/execd:/run/hatch/execd:rw
+    networks:
+      - muse-sandbox-egress
+    healthcheck:
+      test: ["CMD", "python3", "/opt/hatch/bin/healthcheck.py"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  control-plane:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: muse-control-plane
+    restart: unless-stopped
+    user: "1000:1000"
+    depends_on:
+      sandbox:
+        condition: service_healthy
+    ports:
+      # Loopback only — Nginx terminates TLS publicly on 443
+      - "127.0.0.1:${MUSE_PORT:-8787}:8787"
+    env_file:
+      - ${MUSE_ENV_FILE:-.env}
+    environment:
+      NODE_ENV: production
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      DB_PATH: /data/control-plane/muse.db
+      MUSE_ATTACHMENTS_DIR: /data/control-plane/attachments
+      MUSE_BROWSER_THUMBNAILS_DIR: /data/control-plane/browser-thumbnails
+      HATCH_EXECD_SOCK: /run/hatch/execd/execd.sock
+      HATCH_BROWSER_SOCK: /run/hatch/browser/browser.sock
+      HATCH_RESUME_DIR: /run/hatch/resume
+      HATCH_CDC_DIR: /home/hatch/.hatch-db-change-signals
+      FRONTEND_DIST_DIR: /app/frontend/dist
+    volumes:
+      # Control Plane SQLite WAL DB (NEVER mounted into sandbox!)
+      - ${MUSE_DATA_DIR:-./data}/control-plane:/data/control-plane:rw
+      # Shared UDS socket to hatch-execd
+      - ${MUSE_DATA_DIR:-./data}/execd:/run/hatch/execd:rw
+      # Shared UDS socket to the browser sidecar
+      - ${MUSE_DATA_DIR:-./data}/browser-sock:/run/hatch/browser:rw
+      # Readiness / handoff proofs
+      - ${MUSE_DATA_DIR:-./data}/resume:/run/hatch/resume:rw
+      # CDC change-signal directory (control plane writes signals; never exposes DB)
+      - ${MUSE_DATA_DIR:-./data}/home/.hatch-db-change-signals:/home/hatch/.hatch-db-change-signals:rw
+    networks:
+      - muse-control-net
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  muse-browser:
+    build:
+      context: ./browser-sidecar
+      dockerfile: Dockerfile
+    container_name: muse-browser
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=${MUSE_SECCOMP_PROFILE:-./deploy/seccomp/chrome-seccomp.json}
+    oom_score_adj: 800
+    pids_limit: 768
+    cpus: 1.5
+    shm_size: 128m
+    mem_limit: 900m
+    memswap_limit: 900m
+    # ZERO exposed ports — control exclusively over the UDS socket!
+    environment:
+      NODE_ENV: production
+      HOME: /tmp/hatch-home
+      HATCH_BROWSER_SOCK: /run/hatch/browser/browser.sock
+      BROWSER_PROFILE_DIR: /data/browser-profile
+      BROWSER_DOWNLOADS_DIR: /data/browser-downloads
+      BROWSER_NAMED_PROFILE_ROOT: /data/browser-profiles
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m,mode=1777
+      - /tmp/hatch-home:rw,nosuid,nodev,size=16m,mode=1700
+    volumes:
+      # Shared UDS socket directory (0660 capability wall)
+      - ${MUSE_DATA_DIR:-./data}/browser-sock:/run/hatch/browser:rw
+      # Private persistent profile + downloads (NEVER shared with muse-sandbox)
+      - ${MUSE_DATA_DIR:-./data}/browser-profile:/data/browser-profile:rw
+      - ${MUSE_DATA_DIR:-./data}/browser-downloads:/data/browser-downloads:rw
+      - ${MUSE_DATA_DIR:-./data}/browser-profiles:/data/browser-profiles:rw
+    networks:
+      - muse-browser-egress
+    healthcheck:
+      test: ["CMD", "node", "healthcheck.mjs"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+networks:
+  muse-control-net:
+    driver: bridge
+  muse-sandbox-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-muse-sandbox
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24
+          gateway: 172.30.99.1
+  muse-browser-egress:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: br-muse-browser
+      com.docker.network.bridge.enable_icc: "false"
+    enable_ipv6: false
+    ipam:
+      config:
+        - subnet: 172.30.98.0/24
+          gateway: 172.30.98.1

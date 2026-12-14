@@ -1,0 +1,12 @@
+[Unit]
+Description=Muse Sandbox Egress & IMDS Isolation Firewall Guard
+After=docker.service network-online.target
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/muse-clone/repo/deploy/scripts/setup-sandbox-egress-firewall.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

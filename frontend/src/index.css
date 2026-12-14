@@ -1,0 +1,262 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-primary: #fcfcfc;
+  --bg-secondary: #f3f4f5;
+  --fill-primary: #ffffff;
+  --fill-secondary: #f3f4f5;
+  --fill-secondary-elevated: #0000000d;
+  --fill-secondary-elevated-hover: #00000013;
+  --fill-secondary-elevated-sidebar: #f2f2f2;
+  --hatch-agent-bubble-bg: #e9eaeb;
+  --fill-divider: #00000014;
+  --text-primary: #111112;
+  --text-secondary: #686a6e;
+  --text-tertiary: #8f9296;
+  --text-on-inverted: #ffffff;
+  --fill-inverted: #111112;
+  --fill-code-block: #f3f4f5;
+  --hatch-accent: #0064d4;
+  --hatch-accent-hover: #004eab;
+  --text-success: #16a34a;
+  --text-warning: #d97706;
+  --text-destructive: #dc2626;
+  --card-soul-bg: #dc1e3c;
+  --card-memory-bg: #1b1ea6;
+  --chat-user-bubble-bg: #ddbcb1;
+  --chat-user-bubble-text: #111112;
+}
+
+.dark {
+  --bg-primary: #181819;
+  --bg-secondary: #1f1f20;
+  --fill-primary: #242527;
+  --fill-secondary: #28292b;
+  --fill-secondary-elevated: #ffffff14;
+  --fill-secondary-elevated-hover: #ffffff1f;
+  --fill-secondary-elevated-sidebar: #343435;
+  --hatch-agent-bubble-bg: #232426;
+  --fill-divider: #ffffff17;
+  --text-primary: #ffffff;
+  --text-secondary: #a1a4a8;
+  --text-tertiary: #717477;
+  --text-on-inverted: #111112;
+  --fill-inverted: #ffffff;
+  --fill-code-block: #141416;
+  --hatch-accent: #4b93ff;
+  --hatch-accent-hover: #82b4ff;
+  --text-success: #22c55e;
+  --text-warning: #f59e0b;
+  --text-destructive: #ef4444;
+  --card-soul-bg: #c81936;
+  --card-memory-bg: #2125b8;
+  --chat-user-bubble-bg: #63463d;
+  --chat-user-bubble-text: #ffffff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100dvh;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
+    sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Subtle native-feeling scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 134, 0.28);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 134, 0.45);
+}
+
+/* Markdown Typography inside Assistant Bubbles & Memory Preview */
+.muse-markdown {
+  font-size: 15px;
+  line-height: 1.56;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.muse-markdown > *:first-child {
+  margin-top: 0 !important;
+}
+
+.muse-markdown > *:last-child {
+  margin-bottom: 0 !important;
+}
+
+.muse-markdown p {
+  margin: 0.55em 0;
+}
+
+.muse-markdown h1,
+.muse-markdown h2,
+.muse-markdown h3,
+.muse-markdown h4 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0.9em 0 0.4em;
+  line-height: 1.3;
+}
+
+.muse-markdown h1 {
+  font-size: 1.22em;
+}
+.muse-markdown h2 {
+  font-size: 1.12em;
+}
+.muse-markdown h3 {
+  font-size: 1.04em;
+}
+
+.muse-markdown ul,
+.muse-markdown ol {
+  margin: 0.5em 0;
+  padding-left: 1.35em;
+}
+
+.muse-markdown ul {
+  list-style-type: disc;
+}
+
+.muse-markdown ol {
+  list-style-type: decimal;
+}
+
+.muse-markdown li {
+  margin: 0.25em 0;
+}
+
+.muse-markdown li > p {
+  margin: 0.2em 0;
+}
+
+.muse-markdown strong {
+  font-weight: 600;
+}
+
+.muse-markdown a {
+  color: var(--hatch-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.muse-markdown blockquote {
+  border-left: 3px solid var(--fill-divider);
+  padding-left: 0.85em;
+  margin: 0.65em 0;
+  color: var(--text-secondary);
+}
+
+.muse-markdown hr {
+  border: 0;
+  border-top: 1px solid var(--fill-divider);
+  margin: 0.9em 0;
+}
+
+.muse-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.7em 0;
+  font-size: 13.5px;
+}
+
+.muse-markdown th,
+.muse-markdown td {
+  border: 1px solid var(--fill-divider);
+  padding: 6px 10px;
+  text-align: left;
+}
+
+.muse-markdown th {
+  background: var(--fill-secondary-elevated);
+  font-weight: 600;
+}
+
+/* rehype-highlight token palette (Light & Dark adaptive) */
+.hljs-comment,
+.hljs-quote {
+  color: #7c818c;
+  font-style: italic;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-Addition {
+  color: #b4237a;
+}
+
+.dark .hljs-keyword,
+.dark .hljs-selector-tag {
+  color: #ff7ab2;
+}
+
+.hljs-string,
+.hljs-doctag,
+.hljs-regexp {
+  color: #157347;
+}
+
+.dark .hljs-string,
+.dark .hljs-doctag,
+.dark .hljs-regexp {
+  color: #7ee787;
+}
+
+.hljs-title,
+.hljs-section,
+.hljs-built_in,
+.hljs-function {
+  color: #005cc5;
+}
+
+.dark .hljs-title,
+.dark .hljs-section,
+.dark .hljs-built_in,
+.dark .hljs-function {
+  color: #79c0ff;
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-attr {
+  color: #b45309;
+}
+
+.dark .hljs-number,
+.dark .hljs-literal,
+.dark .hljs-variable,
+.dark .hljs-template-variable,
+.dark .hljs-attr {
+  color: #ffa657;
+}

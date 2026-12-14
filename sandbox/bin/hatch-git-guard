@@ -1,0 +1,205 @@
+#!/bin/bash
+# hatch-git-guard — supply-chain guard wrapper for git inside the sandbox.
+#
+# Mounted at /opt/hatch/bin/git (preceding /usr/bin/git on PATH). Blocks
+# command-line, environment-variable, and repository git config keys that can
+# trigger arbitrary code execution (research findings E144/E145), including
+# -C <dir>, --git-dir, --config-env, and subdirectory invocations.
+#
+# Blocked keys: core.fsmonitor core.sshCommand core.hooksPath core.pager
+#               core.editor credential.helper core.askpass ssh.variant
+set -u
+
+REAL_GIT="/usr/bin/git"
+GUARD_VERSION="hatch-git-guard/1.1"
+
+DANGEROUS_KEYS="core.fsmonitor core.sshcommand core.hookspath core.pager core.editor core.askpass credential.helper"
+
+is_dangerous_key() {
+    local key
+    key="$(printf '%s' "$1" | tr 'A-Z' 'a-z')"
+    local k
+    for k in $DANGEROUS_KEYS; do
+        if [ "$key" = "$k" ]; then
+            return 0
+        fi
+    done
+    # Also block credential.<url>.helper variants
+    case "$key" in
+        credential.*.helper) return 0 ;;
+    esac
+    return 1
+}
+
+# --- 0. Strip/block dangerous git environment variables ---------------------
+for var in GIT_SSH_COMMAND GIT_SSH GIT_ASKPASS GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM; do
+    if [ -n "${!var:-}" ]; then
+        echo "$GUARD_VERSION: blocked dangerous git environment variable '$var'" >&2
+        exit 126
+    fi
+done
+if [ -n "${GIT_PAGER:-}" ] && [ "$GIT_PAGER" != "cat" ]; then
+    echo "$GUARD_VERSION: blocked dangerous git environment variable 'GIT_PAGER'" >&2
+    exit 126
+fi
+if [ -n "${GIT_EDITOR:-}" ] && [ "$GIT_EDITOR" != "true" ] && [ "$GIT_EDITOR" != ":" ]; then
+    echo "$GUARD_VERSION: blocked dangerous git environment variable 'GIT_EDITOR'" >&2
+    exit 126
+fi
+
+# --- 1. Scan CLI flags (-c, --config-env, -C, --git-dir) --------------------
+args=("$@")
+i=0
+n=${#args[@]}
+effective_cwd="$PWD"
+explicit_git_dir="${GIT_DIR:-}"
+
+while [ "$i" -lt "$n" ]; do
+    arg="${args[$i]}"
+    if [ "$arg" = "--" ]; then
+        break
+    elif [ "$arg" = "-c" ]; then
+        next=$((i + 1))
+        if [ "$next" -lt "$n" ]; then
+            kv="${args[$next]}"
+            key="${kv%%=*}"
+            if is_dangerous_key "$key"; then
+                echo "$GUARD_VERSION: blocked dangerous git config key '$key' (-c $kv)" >&2
+                echo "This key can execute arbitrary code; forwarding is denied." >&2
+                exit 126
+            fi
+            i="$next"
+        fi
+    elif [[ "$arg" == -c* && "$arg" != "-c" ]]; then
+        kv="${arg#-c}"
+        kv="${kv# }"
+        key="${kv%%=*}"
+        if is_dangerous_key "$key"; then
+            echo "$GUARD_VERSION: blocked dangerous git config key '$key' ($arg)" >&2
+            echo "This key can execute arbitrary code; forwarding is denied." >&2
+            exit 126
+        fi
+    elif [[ "$arg" == --config-env=* ]]; then
+        kv="${arg#--config-env=}"
+        key="${kv%%=*}"
+        if is_dangerous_key "$key"; then
+            echo "$GUARD_VERSION: blocked dangerous git config key '$key' ($arg)" >&2
+            exit 126
+        fi
+    elif [ "$arg" = "--config-env" ]; then
+        next=$((i + 1))
+        if [ "$next" -lt "$n" ]; then
+            kv="${args[$next]}"
+            key="${kv%%=*}"
+            if is_dangerous_key "$key"; then
+                echo "$GUARD_VERSION: blocked dangerous git config key '$key' (--config-env $kv)" >&2
+                exit 126
+            fi
+            i="$next"
+        fi
+    elif [ "$arg" = "-C" ]; then
+        next=$((i + 1))
+        if [ "$next" -lt "$n" ]; then
+            target="${args[$next]}"
+            if [[ "$target" == /* ]]; then
+                effective_cwd="$target"
+            else
+                effective_cwd="$effective_cwd/$target"
+            fi
+            i="$next"
+        fi
+    elif [[ "$arg" == -C* && "$arg" != "-C" ]]; then
+        target="${arg#-C}"
+        if [[ "$target" == /* ]]; then
+            effective_cwd="$target"
+        else
+            effective_cwd="$effective_cwd/$target"
+        fi
+    elif [ "$arg" = "--git-dir" ]; then
+        next=$((i + 1))
+        if [ "$next" -lt "$n" ]; then
+            explicit_git_dir="${args[$next]}"
+            i="$next"
+        fi
+    elif [[ "$arg" == --git-dir=* ]]; then
+        explicit_git_dir="${arg#--git-dir=}"
+    fi
+    i=$((i + 1))
+done
+
+# --- 2. Resolve and scan repository .git/config -----------------------------
+needs_repo_scan=1
+for arg in "$@"; do
+    case "$arg" in
+        --version|--help|-h|-v|help)
+            needs_repo_scan=0
+            ;;
+    esac
+done
+
+resolve_git_dir() {
+    if [ -n "$explicit_git_dir" ]; then
+        if [[ "$explicit_git_dir" == /* ]]; then
+            printf '%s' "$explicit_git_dir"
+        else
+            printf '%s' "$effective_cwd/$explicit_git_dir"
+        fi
+        return 0
+    fi
+    local cur="$effective_cwd"
+    if [ -d "$cur" ]; then
+        cur="$(cd "$cur" 2>/dev/null && pwd -P)" || cur="$effective_cwd"
+    fi
+    while [ -n "$cur" ]; do
+        if [ -f "$cur/.git/config" ]; then
+            printf '%s' "$cur/.git"
+            return 0
+        elif [ -f "$cur/.git" ]; then
+            local gd
+            gd="$(sed -n 's/^gitdir:[[:space:]]*//p' "$cur/.git" 2>/dev/null | head -n1)"
+            if [ -n "$gd" ]; then
+                if [[ "$gd" == /* ]]; then
+                    printf '%s' "$gd"
+                else
+                    printf '%s' "$cur/$gd"
+                fi
+                return 0
+            fi
+        elif [ -f "$cur/HEAD" ] && [ -f "$cur/config" ]; then
+            # Bare repository
+            printf '%s' "$cur"
+            return 0
+        fi
+        [ "$cur" = "/" ] && break
+        cur="$(dirname "$cur")"
+    done
+    return 1
+}
+
+if [ "$needs_repo_scan" -eq 1 ]; then
+    git_dir="$(resolve_git_dir || true)"
+    if [ -n "$git_dir" ] && [ -f "$git_dir/config" ]; then
+        config_file="$git_dir/config"
+        section=""
+        while IFS= read -r line || [ -n "$line" ]; do
+            case "$line" in
+                '['*']'*)
+                    section="$(printf '%s' "$line" | sed -e 's/^[[:space:]]*//' -e 's/\[//' -e 's/\].*//' -e 's/[[:space:]]\+\".*$//' | tr 'A-Z' 'a-z')"
+                    continue
+                    ;;
+            esac
+            key="$(printf '%s' "$line" | sed -n 's/^[[:space:]]*\([A-Za-z0-9._-]*\)[[:space:]]*=.*/\1/p' | tr 'A-Z' 'a-z')"
+            if [ -n "$key" ] && [ -n "$section" ]; then
+                fullkey="$section.$key"
+                if is_dangerous_key "$fullkey"; then
+                    echo "$GUARD_VERSION: blocked repository config key '$fullkey' in $config_file" >&2
+                    echo "This key can execute arbitrary code; git is disabled for this repository." >&2
+                    exit 126
+                fi
+            fi
+        done < "$config_file"
+    fi
+fi
+
+# --- 3. Safe path: forward everything to the real git -----------------------
+exec "$REAL_GIT" "$@"

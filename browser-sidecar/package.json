@@ -1,0 +1,26 @@
+{
+  "name": "muse-browser-sidecar",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "description": "Muse Clone browser sidecar: zero-port Playwright Chromium daemon controlled exclusively over a 0660 UDS NDJSON RPC (shared/BROWSER_CONTRACTS.md Part K).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx src/index.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.8.0"
+  }
+}
