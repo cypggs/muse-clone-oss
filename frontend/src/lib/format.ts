@@ -98,6 +98,8 @@ export function summarizeToolArgs(
   args?: Record<string, unknown>
 ): string {
   if (!args) return "";
+  if (name === "web_search" && typeof args.query === "string") return args.query;
+  if (name === "web_fetch" && typeof args.url === "string") return args.url;
   if (typeof args.command === "string") return args.command;
   if (typeof args.path === "string") return args.path;
   if (typeof args.filename === "string") return args.filename;

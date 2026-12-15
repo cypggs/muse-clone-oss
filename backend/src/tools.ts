@@ -1,4 +1,4 @@
-// The 7 agent tools (shared/CONTRACTS.md Part B) — control-plane side.
+// Agent tools (shared/CONTRACTS.md Part B) — control-plane side.
 // All filesystem/process effects go through the sandbox UDS; every text that
 // comes back is redacted before it is stored, streamed or logged.
 
@@ -7,6 +7,7 @@ import type { Redactor } from "./redact.js";
 import type { Db } from "./db.js";
 import { uuid, nowIso } from "./db.js";
 import type { Config } from "./config.js";
+import type { WebSession } from "./web.js";
 import { packGoal } from "./browserDraft.js";
 import type { BrowserManager } from "./browserManager.js";
 
@@ -20,7 +21,7 @@ export const BROWSER_TOOL_SPECS = [
     function: {
       name: "browser_task_start",
       description:
-        "Start an asynchronous browser task: the agent opens a real browser window and works on the goal step by step. You will receive a task id; progress appears as a Browser card in chat. You can ask questions, request sign-in help, and finish with a summary.",
+        "Only for interactive use, explicit browser requests, or live rendered pages. Use web_search for public research. Start an asynchronous browser task: the agent opens a real browser window and works on the goal step by step. You will receive a task id; progress appears as a Browser card in chat. You can ask questions, request sign-in help, and finish with a summary.",
       parameters: {
         type: "object",
         properties: {
@@ -77,7 +78,7 @@ export const TOOL_SPECS = [
     function: {
       name: "shell_exec",
       description:
-        "Execute a shell command in the sandbox (isolated process group, 30s default timeout, 64KB output cap). Use for system inspection, computation and file manipulation inside the workspace. Do NOT use shell_exec (curl/wget/python) when the user asks to open, browse, or view a website — always use browser_task_start instead.",
+        "Execute a shell command in the sandbox (isolated process group, 30s default timeout, 64KB output cap). Use for system inspection, computation and file manipulation inside the workspace. Do NOT use shell_exec (curl/wget/python) when the user asks to open, browse, or view a website — use web_search, web_fetch or browser_task_start as appropriate.",
       parameters: {
         type: "object",
         properties: {
@@ -174,6 +175,7 @@ export const TOOL_SPECS = [
 ] as const;
 
 export interface ToolOutcome {
+  modelOutput?: string;
   output: string;
   exitCode?: number | null;
   truncated?: boolean;
@@ -196,6 +198,7 @@ export interface ToolContext {
   source?: "chat" | "cron" | "system";
   browser?: BrowserManager;
   reportPreference?: string;
+  web?: WebSession;
 }
 
 function asRecord(raw: string): Record<string, unknown> {
@@ -218,6 +221,12 @@ export async function runTool(
 ): Promise<ToolOutcome> {
   const args = asRecord(rawArgs);
   switch (name) {
+    case "web_search":
+    case "web_fetch": {
+      if (!ctx.web || !ctx.config) return { output: "Web tools unavailable", exitCode: 2 };
+      return ctx.web.run(name, args, ctx.config, ctx.redact,
+        description => allowVisit(ctx, "Allow DeepSeek web lookup", description), ctx.signal);
+    }
     case "shell_exec": {
       const command = str(args.command);
       if (!command) return { output: "shell_exec: missing command", exitCode: 2 };
@@ -307,53 +316,8 @@ export async function runTool(
       const url = str(args.url);
       const title = str(args.title);
       if (!ctx.browser) return { output: "browser_task_start: browser runtime is unavailable", exitCode: 2 };
-      // Permission gate: visitWebsites (deny > ask > allow).
-      const policy = ctx.db.getSetting("permissions.browser.visitWebsites") ?? "allow";
-      if (policy === "deny") {
-        return { output: "browser_task_start: visiting websites is denied by browser permissions", exitCode: 2 };
-      }
-      if (policy === "ask") {
-        const approvalId = uuid();
-        const createdAt = nowIso();
-        const description = `The agent wants to start a browser task: ${goal.slice(0, 300)}`;
-        ctx.db.run(
-          `INSERT INTO approvals (id, chat_id, tool_call_id, kind, title, description, risk_level, status, created_at)
-           VALUES (?, ?, ?, 'browser_visit', ?, ?, 'medium', 'pending', ?)`,
-          approvalId,
-          ctx.chatId,
-          ctx.toolCallId ?? null,
-          "Allow browser task",
-          description,
-          createdAt,
-        );
-        ctx.db.signal("approvals", { id: approvalId, status: "pending" });
-        if (ctx.toolCallId) {
-          ctx.db.run(
-            "UPDATE tool_calls SET status = 'awaiting_approval', approval_id = ?, updated_at = ? WHERE id = ?",
-            approvalId,
-            createdAt,
-            ctx.toolCallId,
-          );
-        }
-        ctx.emit?.("approval_required", {
-          messageId: ctx.messageId,
-          toolCallId: ctx.toolCallId,
-          approval: {
-            id: approvalId,
-            chatId: ctx.chatId,
-            toolCallId: ctx.toolCallId ?? null,
-            kind: "browser_visit",
-            title: "Allow browser task",
-            description,
-            riskLevel: "medium",
-            status: "pending",
-            createdAt,
-          },
-        });
-        const decision = await waitForApproval(ctx, approvalId);
-        if (decision !== "allow_once") {
-          return { output: `browser task ${decision === "denied" ? "denied by user" : "approval expired"}`, exitCode: 2 };
-        }
+      if (!await allowVisit(ctx, "Allow browser task", "The agent wants to start a browser task: " + goal.slice(0, 300))) {
+        return { output: "Browser task denied or approval expired", exitCode: 2 };
       }
       try {
         const task = await ctx.browser.startTask({
@@ -418,6 +382,57 @@ export async function runTool(
     default:
       return { output: `unknown tool: ${name}`, exitCode: 2 };
   }
+}
+
+async function allowVisit(ctx: ToolContext, title: string, description: string): Promise<boolean> {
+  // Permission gate: visitWebsites (deny > ask > allow).
+  const policy = ctx.db.getSetting("permissions.browser.visitWebsites") ?? "allow";
+  if (policy === "deny") {
+    return false;
+  }
+  if (policy === "ask") {
+    const approvalId = uuid();
+    const createdAt = nowIso();
+    ctx.db.run(
+      `INSERT INTO approvals (id, chat_id, tool_call_id, kind, title, description, risk_level, status, created_at)
+       VALUES (?, ?, ?, 'browser_visit', ?, ?, 'medium', 'pending', ?)`,
+      approvalId,
+      ctx.chatId,
+      ctx.toolCallId ?? null,
+      title,
+      description,
+      createdAt,
+    );
+    ctx.db.signal("approvals", { id: approvalId, status: "pending" });
+    if (ctx.toolCallId) {
+      ctx.db.run(
+        "UPDATE tool_calls SET status = 'awaiting_approval', approval_id = ?, updated_at = ? WHERE id = ?",
+        approvalId,
+        createdAt,
+        ctx.toolCallId,
+      );
+    }
+    ctx.emit?.("approval_required", {
+      messageId: ctx.messageId,
+      toolCallId: ctx.toolCallId,
+      approval: {
+        id: approvalId,
+        chatId: ctx.chatId,
+        toolCallId: ctx.toolCallId ?? null,
+        kind: "browser_visit",
+        title,
+        description,
+        riskLevel: "medium",
+        status: "pending",
+        createdAt,
+      },
+    });
+    const decision = await waitForApproval(ctx, approvalId);
+    if (decision !== "allow_once") {
+      return false;
+    }
+  }
+  return true;
 }
 
 async function waitForApproval(ctx: ToolContext, approvalId: string): Promise<"allow_once" | "denied" | "expired"> {
