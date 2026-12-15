@@ -1,3 +1,4 @@
+import { attachDraft, clearSentDraft, editDraft, type ChatDrafts } from "./lib/drafts";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, setOnUnauthorized } from "./lib/api";
 import {
@@ -122,7 +123,9 @@ export function App() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [drafts, setDrafts] = useState<ChatDrafts>(() => new Map());
+  const draft = drafts.get(activeChatId)?.text ?? "";
+  const setDraft = (text: string) => setDrafts(prev => editDraft(prev, activeChatId, text));
   const [pendingAttachmentsByChat, setPendingAttachmentsByChat] = useState<
     Record<string, PendingAttachment[]>
   >({});
@@ -772,6 +775,7 @@ export function App() {
 
   const handleDeleteChat = async (chatId: string) => {
     await api.deleteChat(chatId);
+    setDrafts(prev => editDraft(prev, chatId, ""));
     const orphaned = pendingAttachmentsRef.current[chatId] ?? [];
     for (const item of orphaned) {
       if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
@@ -819,6 +823,7 @@ export function App() {
     const created = await api.createChat();
     setChats((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
     setActiveChatId(created.id);
+    setDrafts(prev => attachDraft(prev, created.id));
     activeChatIdRef.current = created.id;
     return created.id;
   };
@@ -955,7 +960,9 @@ export function App() {
     content: string,
     options?: { includePendingAttachments?: boolean }
   ) => {
+    if (activeChatId !== activeChatIdRef.current) return;
     const targetChatId = await ensureTargetChatId();
+    if (targetChatId !== activeChatIdRef.current) return;
     const includePending = options?.includePendingAttachments !== false;
     const pendingForChat = includePending
       ? pendingAttachmentsRef.current[targetChatId] ?? []
@@ -996,9 +1003,8 @@ export function App() {
       }));
     }
 
-    if (includePending) {
-      setDraft("");
-    }
+    const sent = includePending ? drafts.get(activeChatId) : undefined;
+    if (sent) setDrafts(prev => clearSentDraft(prev, targetChatId, sent));
     setIsStreaming(true);
 
     setMessages((prev) => [
