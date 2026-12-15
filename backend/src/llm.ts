@@ -1,5 +1,5 @@
 // DeepSeek inference proxy client (OpenAI-compatible chat completions).
-// The API key lives ONLY in the control plane and is only used here.
+// The API key lives ONLY in the control plane and is shared with web.ts.
 
 export type LlmContentPart =
   | { type: "text"; text: string }

@@ -664,8 +664,8 @@ export function SettingsModal({
                             <span>Visit websites</span>
                           </div>
                           <div className="text-[12px] text-[var(--text-secondary)] mt-0.5">
-                            Control whether browser subagents may navigate to
-                            public HTTP/HTTPS pages (SSRF firewall always active).
+                            Applies to browser visits and DeepSeek web searches and page reads.
+                            DeepSeek bills web lookups separately.
                           </div>
                         </div>
                         {renderPermissionSegmentedControl(

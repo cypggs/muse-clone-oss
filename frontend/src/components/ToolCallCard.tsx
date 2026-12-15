@@ -8,7 +8,9 @@ import {
   Clock,
   FileText,
   FolderOpen,
+  Globe,
   Loader2,
+  Search,
   ShieldAlert,
   ShieldCheck,
   ShieldX,
@@ -28,6 +30,8 @@ interface ToolCallCardProps {
 }
 
 function getToolIcon(name: string) {
+  if (name === "web_search") return Search;
+  if (name === "web_fetch") return Globe;
   const lower = name.toLowerCase();
   if (lower.includes("shell") || lower.includes("exec")) return Terminal;
   if (lower.includes("memory")) return Brain;
@@ -38,6 +42,45 @@ function getToolIcon(name: string) {
   return Wrench;
 }
 
+type Source = { url: string; title: string; host: string; date?: string };
+
+export function webSources(output?: string): Source[] {
+  if (!output) return [];
+  try {
+    const items = JSON.parse(output)?.sources;
+    if (!Array.isArray(items)) return [];
+    const sources: Source[] = [];
+    for (const item of items) {
+      if (typeof item?.url !== "string" || typeof item.title !== "string") continue;
+      try {
+        const url = new URL(item.url);
+        if (!/^https?:$/.test(url.protocol) || url.username || url.password) continue;
+        sources.push({ url: url.href, host: url.hostname, title: item.title,
+          date: typeof item.date === "string" ? item.date : undefined });
+      } catch { /* Ignore malformed links from older records. */ }
+    }
+    return sources;
+  } catch { return []; }
+}
+
+export function WebSources({ sources }: { sources: Source[] }) {
+  return (
+    <ul className="space-y-2.5">
+      {sources.map(source => (
+        <li key={source.url}>
+          <a href={source.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            className="block break-words text-[var(--text-primary)] hover:underline">
+            {source.title}
+            <span className="block text-[11.5px] text-[var(--text-secondary)]">
+              {source.host}{source.date && " · " + source.date}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ToolCallCard({
   toolCall,
   approval,
@@ -46,6 +89,8 @@ export function ToolCallCard({
   const [expanded, setExpanded] = useState(false);
   const [deciding, setDeciding] = useState<"allow_once" | "deny" | null>(null);
 
+  const webLabel = toolCall.name === "web_search" ? "Web search" : toolCall.name === "web_fetch" ? "Read page" : "";
+  const sources = webLabel ? webSources(toolCall.output) : [];
   const Icon = getToolIcon(toolCall.name);
   const argSummary = summarizeToolArgs(toolCall.name, toolCall.arguments);
 
@@ -70,6 +115,7 @@ export function ToolCallCard({
       <div className="rounded-[14px] border border-[var(--fill-divider)] bg-[var(--fill-primary)] shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
         <button
           type="button"
+          aria-expanded={expanded}
           onClick={() => setExpanded((v) => !v)}
           className="w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left hover:bg-[var(--fill-secondary-elevated)] transition"
         >
@@ -79,7 +125,7 @@ export function ToolCallCard({
             </div>
             <div className="min-w-0 flex items-center gap-2">
               <span className="text-[13px] font-semibold text-[var(--text-primary)] shrink-0">
-                {toolCall.name}
+                {webLabel || toolCall.name}
               </span>
               {argSummary && (
                 <span className="text-[12.5px] font-mono text-[var(--text-secondary)] truncate">
@@ -107,7 +153,8 @@ export function ToolCallCard({
             {toolCall.status === "completed" && (
               <span className="inline-flex items-center gap-1.5 text-[11.5px] text-[var(--text-secondary)] font-mono">
                 <CheckCircle2 className="w-3.5 h-3.5 text-[var(--text-success)]" />
-                {toolCall.exitCode !== undefined &&
+                {sources.length > 0 && <span>{sources.length} {sources.length === 1 ? "source" : "sources"}</span>}
+                {!webLabel && toolCall.exitCode !== undefined &&
                   toolCall.exitCode !== null && (
                     <span>exit {toolCall.exitCode}</span>
                   )}
@@ -131,7 +178,7 @@ export function ToolCallCard({
                 <AlertCircle className="w-3.5 h-3.5" />
                 <span>
                   Error
-                  {toolCall.exitCode != null ? ` (${toolCall.exitCode})` : ""}
+                  {!webLabel && toolCall.exitCode != null ? ` (${toolCall.exitCode})` : ""}
                 </span>
               </span>
             )}
@@ -144,7 +191,15 @@ export function ToolCallCard({
           </div>
         </button>
 
-        {expanded && (
+        {webLabel && (expanded || toolCall.status === "error") && (
+          <div className="border-t border-[var(--fill-divider)] p-3.5 text-[12.5px] space-y-2">
+            <div className="break-all text-[var(--text-secondary)]">DeepSeek · {argSummary}</div>
+            {sources.length > 0 && <WebSources sources={sources} />}
+            {toolCall.truncated && <div>Only part of this page was read.</div>}
+            {toolCall.status === "error" && <div role="alert">{toolCall.output}</div>}
+          </div>
+        )}
+        {expanded && !webLabel && (
           <div className="border-t border-[var(--fill-divider)] bg-[#141518] text-[#E6E8EC] p-3.5 text-[12.5px] font-mono space-y-2.5">
             <div>
               <div className="text-[11px] uppercase tracking-wider text-[#8C9099] mb-1">
@@ -189,7 +244,7 @@ export function ToolCallCard({
                   {approval?.title || "Sentinel Approval Required"}
                 </div>
                 <div className="text-[12px] text-[var(--text-secondary)]">
-                  Explicit authorization required before sandbox execution
+                  {webLabel ? "Review what will be sent to DeepSeek" : "Explicit authorization required before sandbox execution"}
                 </div>
               </div>
             </div>

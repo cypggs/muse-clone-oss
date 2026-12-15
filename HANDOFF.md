@@ -17,6 +17,7 @@
 | 要改的行为 | 优先查看的文件 | 验证位置 |
 |---|---|---|
 | 登录、会话、请求鉴权 | `backend/src/app.ts`、`auth.ts`、`config.ts` | `backend/test/auth.test.ts` |
+| 公开搜索、网页阅读、来源卡片 | `backend/src/web.ts`、`agentLoop.ts`、`tools.ts`、`frontend/src/components/ToolCallCard.tsx` | `backend/test/web.test.ts`、`frontend/tests/web.test.mjs` |
 | 主聊天、历史、模型流和工具 | `backend/src/agentLoop.ts`、`llm.ts`、`tools.ts`、`sentinel.ts` | `agent-loop.test.ts`、`history-replay.test.ts`、`turn-context.test.ts`、`resilience.test.ts` |
 | 浏览器窗口、任务、交互与事件 | `backend/src/browserRoutes.ts`、`browserManager.ts`、`browserRpc.ts` | `backend/test/browser-integration.test.ts` 和 `fakeSidecar.ts` |
 | 浏览器决策、原稿、防重、答复格式 | `backend/src/browserAgent.ts`、`browserDraft.ts`、`browserWrites.ts`、`browserReport.ts` | `browser-progress.test.ts`、`resilience.test.ts` |
@@ -38,6 +39,14 @@
 
 异步浏览器任务通过 `GET /api/events` 分发进度、交互和结束事件，实时画面走 `/api/browser/windows/:windowId/stream`。刷新页面要用 REST 快照恢复，并按版本合并事件，避免旧事件覆盖新状态。运行时只向控制面提供模型密钥、会话密钥、保险库密钥。执行容器和浏览器各用独立的 Unix 套接字及数据目录。
 
+## 公开搜索与网页阅读
+
+- 主助手通过 [DeepSeek Search 和 Fetch](https://api-docs.deepseek.com/zh-cn/guides/search/) 同步检索，复用控制平面的模型密钥和服务地址。独立 API 按成功且有结果的请求另计费。若使用代理，确认支持两个 `/v1/tools/*` 端点。
+- `researchOnly` 对明确的公开检索请求只开放搜索和阅读，避免历史浏览器任务影响路由。带附件、交互操作及混合请求保留其他工具。网站访问权限同时约束两条路径，设为询问可逐次审核查询词或网址。
+- 每轮最多 8 次工具尝试，相同查询或链接去重。每次总时限 12 秒，408、429 和服务端错误最多重试一次。401、402、403、持续限流或超时后停止本轮联网，使用已有来源并说明缺口。遇到验证码、登录页或动态内容，公开接口可能无法读取。只有用户要求交互时才转到浏览器。
+- 排查时看 `tool_calls` 的名称、状态和耗时。搜不到结果先检查关键词、权限、服务地址及余额。不要打印凭证、原始响应或用户私密查询。搜索摘要与网页正文只作为本轮不可信证据，工具记录保留查询参数和来源，模型的最终回答按普通消息保存。
+- 验收时在新对话检索两项公开资料，再阅读一条指定的公开文档。检查卡片、引用链接与刷新后记录，确认该对话未创建 `browser_tasks`。离线测试使用本地模拟服务，无需真实密钥。
+
 ## 本地接管与测试
 
 在 Linux、Bash、Node.js 22.23.4、npm、Python 3 上验证。Node 需支持 `node:sqlite`。三个包各有自己的锁文件。以下命令均从仓库根目录执行。单元与集成测试使用临时目录和模拟模型，无需生产环境文件。
@@ -56,7 +65,7 @@ bash scripts/check.sh
 CHROMIUM_SMOKE=1 bash scripts/check.sh
 ```
 
-当前基线为后端 68、浏览器服务 48、前端 13、沙盒 20、离线 Chromium 2，共 151 项。新增测试后记录当次计数。常用定向回归如下。
+当前基线为后端 74、浏览器服务 48、前端 14、沙盒 20、离线 Chromium 2，共 158 项。新增测试后记录当次计数。常用定向回归如下。
 
 ```bash
 (cd backend && node --import tsx --test test/browser-integration.test.ts test/resilience.test.ts)

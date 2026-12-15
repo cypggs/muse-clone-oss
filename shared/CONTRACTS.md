@@ -65,7 +65,7 @@ export interface Chat {
 
 export interface ToolCallRecord {
   id: string;
-  name: string;               // shell_exec | read_file | write_file | list_directory | memory_read | memory_write | schedule_task
+  name: string;               // web_search | web_fetch | browser_* | shell_exec | read_file | write_file | list_directory | memory_read | memory_write | schedule_task
   arguments: Record<string, unknown>;
   status: "running" | "awaiting_approval" | "completed" | "error" | "denied";
   output?: string;
@@ -84,6 +84,12 @@ export interface ChatMessage {
   createdAt: string;
 }
 ```
+
+### Public web tools
+
+The control plane runs synchronous `web_search({query, count?})` and `web_fetch({url})` through the normal tool events. Both honor `permissions.browser.visitWebsites` and use the existing `browser_visit` approval kind when set to ask. Search accepts 1–128 characters and returns up to 8 results (default 5). Fetch accepts a public HTTP(S) URL supplied by the user or returned by search in the current turn.
+
+Successful tool output is a JSON string containing `{sources: Array<{title: string, url: string, date?: string}>}`. On fetch, `truncated` signals a partial page. Search excerpts and fetched body text are transient model inputs. Tool history and SSE contain validated arguments and attribution metadata. Errors use a plain text message. Browser tasks, windows and browser step counters are separate.
 
 ### `GET /api/chats?q=<optional search query>`
 Lists all chats (Main chat first, then Side chats ordered by `updatedAt DESC`). If `q` is provided, filters by chat title OR full-text match on message contents (matching muse.ai server-side search E608).

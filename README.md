@@ -10,6 +10,12 @@ This is the [canonical repository](https://github.com/cypggs/muse-clone-oss) for
 
 See [HANDOFF.md](HANDOFF.md) for setup, configuration, tests and the release checklist. Read the [architecture](ARCHITECTURE.md) and [browser contract](shared/BROWSER_CONTRACTS.md) before changing service boundaries.
 
+## Web research
+
+Ask the assistant to search for current information or summarize a public URL. Expand **Web search** or **Read page** in chat to inspect sources. Login, form filling and explicit live browser tasks still use Chromium.
+
+The control plane uses the model's existing `DEEPSEEK_API_KEY` and `DEEPSEEK_BASE_URL`. A custom gateway must also support `/v1/tools/search` and `/v1/tools/fetch`. DeepSeek [bills these requests separately](https://api-docs.deepseek.com/guides/search/). The **Visit websites** setting covers both browser visits and API lookups. Choose **Ask** to review each outgoing search query or URL.
+
 ## Deployment
 
 Start with [HANDOFF.md](./HANDOFF.md) for a reproducible local check, environment setup, release checklist and rollback. Substitute your own host in the example configuration.
