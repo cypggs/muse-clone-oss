@@ -65,7 +65,7 @@ bash scripts/check.sh
 CHROMIUM_SMOKE=1 bash scripts/check.sh
 ```
 
-当前基线为后端 74、浏览器服务 48、前端 14、沙盒 20、离线 Chromium 2，共 158 项。新增测试后记录当次计数。常用定向回归如下。
+当前基线为后端 74、浏览器服务 48、前端 15、沙盒 20、离线 Chromium 2，共 159 项。新增测试后记录当次计数。常用定向回归如下。
 
 ```bash
 (cd backend && node --import tsx --test test/browser-integration.test.ts test/resilience.test.ts)
@@ -148,7 +148,7 @@ curl -fsS http://127.0.0.1:8787/api/health
 1. 对比线上代码、当前目标提交和 Compose 配置。记录现有分支、提交、镜像 ID，给旧镜像加可回滚的本地标签。新建权限受限的备份目录。数据库使用 SQLite 在线备份并核查副本，例如下方命令。浏览器资料等可变文件需要一致性快照或停写后备份。保护好原配置和密钥。
 2. 查是否存在运行中、等待登录、接管中的任务及活跃工具。遇到有用户操作的窗口，待其结束或明确同意中断后再发布。下方查询只显示数量。
 3. 在目标提交构建。前端嵌入 `control-plane` 镜像，浏览器协议有变化时配套更新 `muse-browser`。沙盒无变化时无需重启。部署前再次核对任务，随后用 `docker compose --env-file "$MUSE_ENV_FILE" up -d --wait --no-build --no-deps muse-browser control-plane` 更新两项服务。
-4. 检查三个容器健康、`/api/health` 的 `ok` 和 `sandboxReady`，未登录访问 `/api/browser/windows` 应为 401。登录后检查 `sidecarReady`、`vaultAvailable`，刷新确认新版静态资源已加载。用测试账号执行下表中的验收。
+4. 检查三个容器健康、`/api/health` 的 `ok` 和 `sandboxReady`，未登录访问 `/api/browser/windows` 应为 401。登录后检查 `sidecarReady`、`vaultAvailable`，刷新确认新版静态资源已加载。若反向代理独立托管前端，核对公网首页引用的 JS 与构建产物哈希，保留会话草稿隔离和上一版静态资源用于回滚。用测试账号执行下表中的验收。
 5. 回滚时恢复旧版 Compose 定义和匹配的镜像标签，重新创建受影响的服务并重复健康检查。先确认数据库向后兼容。若确需恢复快照，先停写、保全现状并确认快照后新增数据的处理方案，连同附件和对应密钥一致恢复。不要把旧库直接覆盖到在线 WAL 库。
 
 ```bash
